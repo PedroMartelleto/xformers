@@ -21,6 +21,15 @@ from pathlib import Path
 from typing import List, Optional
 
 import setuptools
+
+# Workaround for Isaac Sim's broken torch prebundle missing _structures.py
+try:
+    import packaging.version
+
+    sys.modules["torch._vendor.packaging.version"] = packaging.version
+except ImportError:
+    pass
+
 import torch
 from torch.utils.cpp_extension import (
     CUDA_HOME,
@@ -31,9 +40,7 @@ from torch.utils.cpp_extension import (
 )
 
 this_dir = os.path.dirname(__file__)
-pt_attn_compat_file_path = os.path.join(
-    this_dir, "xformers", "ops", "fmha", "torch_attention_compat.py"
-)
+pt_attn_compat_file_path = os.path.join(this_dir, "xformers", "ops", "fmha", "torch_attention_compat.py")
 
 # Define the module name
 module_name = "torch_attention_compat"
@@ -51,10 +58,7 @@ def get_extra_nvcc_flags_for_build_type(cuda_version: int) -> List[str]:
     build_type = os.environ.get("XFORMERS_BUILD_TYPE", "RelWithDebInfo").lower()
     if build_type == "relwithdebinfo":
         if cuda_version >= 1201 and cuda_version < 1202:
-            print(
-                "Looks like we are using CUDA 12.1 which segfaults when provided with"
-                " the -generate-line-info flag. Disabling it."
-            )
+            print("Looks like we are using CUDA 12.1 which segfaults when provided with the -generate-line-info flag. Disabling it.")
             return []
         return ["--generate-line-info"]
     elif build_type == "release":
@@ -76,9 +80,7 @@ def get_local_version_suffix() -> str:
         # Most likely installing from a source distribution
         return ""
     date_suffix = datetime.datetime.now().strftime("%Y%m%d")
-    git_hash = subprocess.check_output(
-        ["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).parent
-    ).decode("ascii")[:-1]
+    git_hash = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).parent).decode("ascii")[:-1]
     return f"+{git_hash}.d{date_suffix}"
 
 
@@ -146,13 +148,9 @@ def get_cuda_version(cuda_dir) -> int:
 def get_hip_version(rocm_dir) -> Optional[str]:
     hipcc_bin = "hipcc" if rocm_dir is None else os.path.join(rocm_dir, "bin", "hipcc")
     try:
-        raw_output = subprocess.check_output(
-            [hipcc_bin, "--version"], universal_newlines=True
-        )
+        raw_output = subprocess.check_output([hipcc_bin, "--version"], universal_newlines=True)
     except Exception as e:
-        print(
-            f"hip installation not found: {e} ROCM_PATH={os.environ.get('ROCM_PATH')}"
-        )
+        print(f"hip installation not found: {e} ROCM_PATH={os.environ.get('ROCM_PATH')}")
         return None
     for line in raw_output.split("\n"):
         if "HIP version" in line:
@@ -164,9 +162,7 @@ def get_hip_version(rocm_dir) -> Optional[str]:
 # FLASH-ATTENTION v2
 ######################################
 # Supports `9.0`, `9.0+PTX`, `9.0a+PTX` etc...
-PARSE_CUDA_ARCH_RE = re.compile(
-    r"(?P<major>[0-9]+)\.(?P<minor>[0-9])(?P<suffix>[a-zA-Z]{0,1})(?P<ptx>\+PTX){0,1}"
-)
+PARSE_CUDA_ARCH_RE = re.compile(r"(?P<major>[0-9]+)\.(?P<minor>[0-9])(?P<suffix>[a-zA-Z]{0,1})(?P<ptx>\+PTX){0,1}")
 
 
 def get_flash_attention2_nvcc_archs_flags(cuda_version: int):
@@ -201,13 +197,9 @@ def get_flash_attention2_nvcc_archs_flags(cuda_version: int):
         if num >= 90 and cuda_version < 1108:
             continue
         suffix = match.group("suffix")
-        nvcc_archs_flags.append(
-            f"-gencode=arch=compute_{num}{suffix},code=sm_{num}{suffix}"
-        )
+        nvcc_archs_flags.append(f"-gencode=arch=compute_{num}{suffix},code=sm_{num}{suffix}")
         if match.group("ptx") is not None:
-            nvcc_archs_flags.append(
-                f"-gencode=arch=compute_{num}{suffix},code=compute_{num}{suffix}"
-            )
+            nvcc_archs_flags.append(f"-gencode=arch=compute_{num}{suffix},code=compute_{num}{suffix}")
 
     return nvcc_archs_flags
 
@@ -221,10 +213,7 @@ def get_flash_attention2_extensions(cuda_version: int, extra_compile_args):
     flash_root = os.path.join(this_dir, "third_party", "flash-attention")
     cutlass_inc = os.path.join(flash_root, "csrc", "cutlass", "include")
     if not os.path.exists(flash_root) or not os.path.exists(cutlass_inc):
-        raise RuntimeError(
-            "flashattention submodule not found. Did you forget "
-            "to run `git submodule update --init --recursive` ?"
-        )
+        raise RuntimeError("flashattention submodule not found. Did you forget to run `git submodule update --init --recursive` ?")
 
     sources = ["csrc/flash_attn/flash_api.cpp"]
     for f in glob.glob(os.path.join(flash_root, "csrc", "flash_attn", "src", "*.cu")):
@@ -291,13 +280,9 @@ def get_flash_attention3_nvcc_archs_flags(cuda_version: int):
         if num != 90:  # only support Sm90
             continue
         suffix = match.group("suffix")
-        nvcc_archs_flags.append(
-            f"-gencode=arch=compute_{num}{suffix},code=sm_{num}{suffix}"
-        )
+        nvcc_archs_flags.append(f"-gencode=arch=compute_{num}{suffix},code=sm_{num}{suffix}")
         if match.group("ptx") is not None:
-            nvcc_archs_flags.append(
-                f"-gencode=arch=compute_{num}{suffix},code=compute_{num}{suffix}"
-            )
+            nvcc_archs_flags.append(f"-gencode=arch=compute_{num}{suffix},code=compute_{num}{suffix}")
     return nvcc_archs_flags
 
 
@@ -310,10 +295,7 @@ def get_flash_attention3_extensions(cuda_version: int, extra_compile_args):
     flash_root = os.path.join(this_dir, "third_party", "flash-attention")
     cutlass_inc = os.path.join(flash_root, "csrc", "cutlass", "include")
     if not os.path.exists(flash_root) or not os.path.exists(cutlass_inc):
-        raise RuntimeError(
-            "flashattention submodule not found. Did you forget "
-            "to run `git submodule update --init --recursive` ?"
-        )
+        raise RuntimeError("flashattention submodule not found. Did you forget to run `git submodule update --init --recursive` ?")
 
     sources = [
         str(Path(f).relative_to(flash_root))
@@ -327,11 +309,7 @@ def get_flash_attention3_extensions(cuda_version: int, extra_compile_args):
 
     # We don't care/expose softcap and fp8 and paged attention,
     # hence we disable them for faster builds.
-    sources = [
-        s
-        for s in sources
-        if all(substr not in s for substr in ("softcap", "e4m3", "paged"))
-    ]
+    sources = [s for s in sources if all(substr not in s for substr in ("softcap", "e4m3", "paged"))]
     common_extra_compile_args = [
         "-DFLASHATTENTION_DISABLE_SOFTCAP",
         "-DFLASHATTENTION_DISABLE_FP8",
@@ -393,15 +371,9 @@ def get_extensions():
 
     sources = glob.glob(os.path.join(extensions_dir, "**", "*.cpp"), recursive=True)
     source_cuda = glob.glob(os.path.join(extensions_dir, "**", "*.cu"), recursive=True)
-    fmha_source_cuda = glob.glob(
-        os.path.join(extensions_dir, "**", "fmha", "**", "*.cu"), recursive=True
-    )
+    fmha_source_cuda = glob.glob(os.path.join(extensions_dir, "**", "fmha", "**", "*.cu"), recursive=True)
     exclude_files = ["small_k.cu", "decoder.cu", "attention_cutlass_rand_uniform.cu"]
-    fmha_source_cuda = [
-        c
-        for c in fmha_source_cuda
-        if not any(exclude_file in c for exclude_file in exclude_files)
-    ]
+    fmha_source_cuda = [c for c in fmha_source_cuda if not any(exclude_file in c for exclude_file in exclude_files)]
 
     source_hip = glob.glob(
         os.path.join(extensions_dir, "attention", "hip_*", "**", "*.cpp"),
@@ -422,9 +394,7 @@ def get_extensions():
     # By default, we try to link to torch internal CUTLASS attention implementation
     # and silently switch to local CUTLASS attention build if no compatibility
     # If we force 'torch CUTLASS switch' then setup will fail when no compatibility
-    if (
-        xformers_pt_cutlass_attn is None or xformers_pt_cutlass_attn == "1"
-    ) and attn_compat_module.is_pt_cutlass_compatible(
+    if (xformers_pt_cutlass_attn is None or xformers_pt_cutlass_attn == "1") and attn_compat_module.is_pt_cutlass_compatible(
         force=xformers_pt_cutlass_attn == "1"
     ):
         source_cuda = list(set(source_cuda) - set(fmha_source_cuda))
@@ -434,15 +404,11 @@ def get_extensions():
         source_cuda = [f for f in source_cuda if pattern in str(f)]
 
     cutlass_dir = os.path.join(this_dir, "third_party", "cutlass", "include")
-    cutlass_util_dir = os.path.join(
-        this_dir, "third_party", "cutlass", "tools", "util", "include"
-    )
+    cutlass_util_dir = os.path.join(this_dir, "third_party", "cutlass", "tools", "util", "include")
     cutlass_examples_dir = os.path.join(this_dir, "third_party", "cutlass", "examples")
     if not os.path.exists(cutlass_dir):
         raise RuntimeError(
-            f"CUTLASS submodule not found at {cutlass_dir}. "
-            "Did you forget to run "
-            "`git submodule update --init --recursive` ?"
+            f"CUTLASS submodule not found at {cutlass_dir}. Did you forget to run `git submodule update --init --recursive` ?"
         )
 
     extension = CppExtension
@@ -452,9 +418,7 @@ def get_extensions():
     extra_compile_args = {"cxx": ["-O3", "-std=c++17"]}
     if sys.platform == "win32":
         define_macros += [("xformers_EXPORTS", None)]
-        extra_compile_args["cxx"].extend(
-            ["/MP", "/Zc:lambda", "/Zc:preprocessor", "/Zc:__cplusplus"]
-        )
+        extra_compile_args["cxx"].extend(["/MP", "/Zc:lambda", "/Zc:preprocessor", "/Zc:__cplusplus"])
     elif "OpenMP not found" not in torch.__config__.parallel_info():
         extra_compile_args["cxx"].append("-fopenmp")
 
@@ -466,11 +430,7 @@ def get_extensions():
     use_pt_flash = False
 
     if (
-        (
-            torch.cuda.is_available()
-            and (CUDA_HOME is not None)
-            and (torch.version.cuda is not None)
-        )
+        (torch.cuda.is_available() and (CUDA_HOME is not None) and (torch.version.cuda is not None))
         or os.getenv("FORCE_CUDA", "0") == "1"
         or os.getenv("TORCH_CUDA_ARCH_LIST", "") != ""
     ):
@@ -519,39 +479,29 @@ def get_extensions():
         nvcc_archs_flags = get_flash_attention2_nvcc_archs_flags(cuda_version)
         if not nvcc_archs_flags:
             if xformers_pt_flash_attn == "1":
-                raise ValueError(
-                    "Current Torch Flash-Attention is not available on this device"
-                )
+                raise ValueError("Current Torch Flash-Attention is not available on this device")
         else:
             # By default, we try to link to torch internal flash attention implementation
             # and silently switch to local flash attention build if no compatibility
             # If we force 'torch FA switch' then setup will fail when no compatibility
-            if (
-                xformers_pt_flash_attn is None or xformers_pt_flash_attn == "1"
-            ) and attn_compat_module.is_pt_flash_old(
+            if (xformers_pt_flash_attn is None or xformers_pt_flash_attn == "1") and attn_compat_module.is_pt_flash_old(
                 force=xformers_pt_flash_attn == "1"
             ) is not None:
                 use_pt_flash = True
             else:
-                ext_modules += get_flash_attention2_extensions(
-                    cuda_version=cuda_version, extra_compile_args=extra_compile_args
-                )
+                ext_modules += get_flash_attention2_extensions(cuda_version=cuda_version, extra_compile_args=extra_compile_args)
         ext_modules += get_flash_attention3_extensions(cuda_version, extra_compile_args)
 
         # NOTE: This should not be applied to Flash-Attention
         # see https://github.com/Dao-AILab/flash-attention/issues/359
-        if (
-            "--device-debug" not in nvcc_flags and "-G" not in nvcc_flags
-        ):  # (incompatible with -G)
+        if "--device-debug" not in nvcc_flags and "-G" not in nvcc_flags:  # (incompatible with -G)
             extra_compile_args["nvcc"] += [
                 # Workaround for a regression with nvcc > 11.6
                 # See https://github.com/facebookresearch/xformers/issues/712
                 "--ptxas-options=-O2",
                 "--ptxas-options=-allow-expensive-optimizations=true",
             ]
-    elif torch.version.hip and (
-        torch.cuda.is_available() or os.getenv("HIP_ARCHITECTURES", "") != ""
-    ):
+    elif torch.version.hip and (torch.cuda.is_available() or os.getenv("HIP_ARCHITECTURES", "") != ""):
         rename_cpp_cu(source_hip)
         hip_version = get_hip_version(ROCM_HOME)
 
@@ -566,9 +516,7 @@ def get_extensions():
             Path(this_dir) / "xformers" / "csrc" / "attention" / "hip_decoder",
         ]
 
-        include_dirs += [
-            Path(this_dir) / "third_party" / "composable_kernel_tiled" / "include"
-        ]
+        include_dirs += [Path(this_dir) / "third_party" / "composable_kernel_tiled" / "include"]
 
         generator_flag = []
 
@@ -668,9 +616,7 @@ class BuildExtensionWithExtraFiles(BuildExtension):
     def build_extensions(self) -> None:
         super().build_extensions()
         for filename, content in self.xformers_build_metadata.items():
-            with open(
-                os.path.join(self.build_lib, self.pkg_name, filename), "w+"
-            ) as fp:
+            with open(os.path.join(self.build_lib, self.pkg_name, filename), "w+") as fp:
                 fp.write(content)
 
     def copy_extensions_to_source(self) -> None:

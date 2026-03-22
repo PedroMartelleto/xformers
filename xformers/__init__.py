@@ -5,6 +5,15 @@
 
 import logging
 import os
+import sys
+
+# Workaround for Isaac Sim's broken torch prebundle missing _structures.py
+try:
+    import packaging.version
+
+    sys.modules["torch._vendor.packaging.version"] = packaging.version
+except ImportError:
+    pass
 
 import torch
 
